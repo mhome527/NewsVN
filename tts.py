@@ -11,10 +11,12 @@ import threading
 from pathlib import Path
 
 import requests
+from dotenv import load_dotenv
 from google.auth.transport.requests import Request
 from google.oauth2 import service_account
 
 BASE = Path(__file__).parent
+load_dotenv(BASE / ".env")
 CACHE_DIR = BASE / "data" / "tts"
 CRED_PATH = Path(os.environ.get("GOOGLE_TTS_CREDENTIALS", BASE / "data" / "newsai.json"))
 API_URL = "https://texttospeech.googleapis.com/v1/text:synthesize"

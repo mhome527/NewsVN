@@ -32,6 +32,9 @@ def init_db():
         if "title_vi" not in cols:
             conn.execute("ALTER TABLE articles ADD COLUMN title_vi TEXT")
             conn.execute("ALTER TABLE articles ADD COLUMN summary_vi TEXT")
+        if "title_ja" not in cols:
+            conn.execute("ALTER TABLE articles ADD COLUMN title_ja TEXT")
+            conn.execute("ALTER TABLE articles ADD COLUMN summary_ja TEXT")
 
 
 def insert_article(conn, title, link, summary, source, published_at, fetched_date):
@@ -69,3 +72,28 @@ def latest_date():
     with get_conn() as conn:
         row = conn.execute("SELECT MAX(fetched_date) AS d FROM articles").fetchone()
     return row["d"] if row else None
+
+
+def delete_article(article_id):
+    """Xoá một bài theo id. Trả về True nếu có bài bị xoá."""
+    with get_conn() as conn:
+        return conn.execute("DELETE FROM articles WHERE id = ?", (article_id,)).rowcount > 0
+
+
+def delete_day(date_str):
+    """Xoá toàn bộ bài của một ngày. Trả về số bài đã xoá."""
+    with get_conn() as conn:
+        return conn.execute(
+            "DELETE FROM articles WHERE fetched_date = ?", (date_str,)
+        ).rowcount
+
+
+def get_article(article_id):
+    with get_conn() as conn:
+        return conn.execute("SELECT * FROM articles WHERE id = ?", (article_id,)).fetchone()
+
+
+def article_ids_by_date(date_str):
+    with get_conn() as conn:
+        return [r["id"] for r in conn.execute(
+            "SELECT id FROM articles WHERE fetched_date = ?", (date_str,))]

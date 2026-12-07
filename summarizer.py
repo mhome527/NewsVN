@@ -16,7 +16,15 @@ from database import get_conn, init_db
 
 load_dotenv()
 
-MODEL = "gemini-3.5-flash-lite"
+# Model chính + các model dự phòng (dùng khi model chính bị quá tải liên tục).
+# Đổi bằng GEMINI_MODEL / GEMINI_FALLBACK_MODELS (cách nhau bằng dấu phẩy) trong .env.
+MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
+FALLBACK_MODELS = [
+    m.strip()
+    for m in os.environ.get("GEMINI_FALLBACK_MODELS", "gemini-3.5-flash").split(",")
+    if m.strip() and m.strip() != MODEL
+]
+MODELS = [MODEL, *FALLBACK_MODELS]
 BATCH_SIZE = 10
 MAX_PER_RUN = 40
 
@@ -49,27 +57,43 @@ def pending_articles(conn, limit=MAX_PER_RUN):
     ).fetchall()
 
 
-RETRY_DELAYS = (5, 20, 60)  # giây; thử lại khi Gemini quá tải (503) hoặc bị giới hạn (429)
+RETRY_DELAYS = (5, 20)  # giây; thử lại mỗi model khi Gemini quá tải (503) hoặc bị giới hạn (429)
+RETRYABLE = (429, 500, 503)
+
+# Model đang dùng trong lần chạy này. Khi chuyển sang model dự phòng thì giữ nguyên
+# cho các lô sau, tránh mỗi lô lại chờ thử lại model chính.
+_current = 0
 
 
 def summarize_batch(client, rows):
-    for delay in (*RETRY_DELAYS, None):
-        try:
-            return _summarize_batch(client, rows)
-        except errors.APIError as e:
-            if delay is None or e.code not in (429, 500, 503):
-                raise
-            print(f"  [thử lại sau {delay}s] Gemini {e.code}")
-            time.sleep(delay)
+    global _current
+    last_error = None
+    while _current < len(MODELS):
+        model = MODELS[_current]
+        for delay in (*RETRY_DELAYS, None):
+            try:
+                return _summarize_batch(client, rows, model)
+            except errors.APIError as e:
+                if e.code not in RETRYABLE:
+                    raise
+                last_error = e
+                if delay is None:
+                    break
+                print(f"  [thử lại {model} sau {delay}s] Gemini {e.code}")
+                time.sleep(delay)
+        _current += 1
+        if _current < len(MODELS):
+            print(f"  [CHUYỂN MODEL] {model} quá tải -> {MODELS[_current]}")
+    raise last_error
 
 
-def _summarize_batch(client, rows):
+def _summarize_batch(client, rows, model):
     payload = [
         {"id": r["id"], "source": r["source"], "title": r["title"], "summary": r["summary"] or ""}
         for r in rows
     ]
     response = client.models.generate_content(
-        model=MODEL,
+        model=model,
         contents=(
             "Dịch tiêu đề và tóm tắt các bài báo sau sang tiếng Việt và tiếng Nhật. "
             "Trả về đúng id của từng bài:\n\n"
@@ -97,7 +121,7 @@ def summarize_pending():
         if not rows:
             print("[OK] Không có bài nào cần tóm tắt.")
             return
-        print(f"Tóm tắt {len(rows)} bài bằng Gemini ({MODEL})...")
+        print(f"Tóm tắt {len(rows)} bài bằng Gemini ({' -> '.join(MODELS)})...")
 
         done = 0
         for i in range(0, len(rows), BATCH_SIZE):

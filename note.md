@@ -1,19 +1,23 @@
 khi sửa source cần:
-git pull code mới trên server rồi sudo systemctl restart newsvn (hoặc chỉ cần chạy lại fetch_news.py/summarizer.py qua cron, không cần restart web app vì không đổi gì liên quan tới app.py).
+git pull code mới trên server rồi pm2 restart News (hoặc chỉ cần chạy lại fetch_news.py/summarizer.py qua cron, không cần restart web app vì không đổi gì liên quan tới app.py).
 
 =================
-Lệnh restart web app trên server:
+Lệnh restart web app trên server (server dùng pm2, process tên "News", id 0):
 
+pm2 restart News
+Dùng khi bạn git pull code mới có đụng tới app.py, tts.py, database.py, templates/, static/ (những thứ ảnh hưởng trực tiếp tới web app) — restart để nạp lại code mới.
 
-sudo systemctl restart newsvn
-Dùng khi bạn git pull code mới có đụng tới app.py, database.py, templates/, static/ (những thứ ảnh hưởng trực tiếp tới web app) — restart để gunicorn nạp lại code mới.
+Không cần restart nếu chỉ sửa summarizer.py/fetch_news.py, vì 2 script đó chạy độc lập qua cron, không nằm trong tiến trình web đang chạy.
 
-Không cần restart nếu chỉ sửa summarizer.py/fetch_news.py (như lần vừa rồi), vì 2 script đó chạy độc lập qua cron, không nằm trong tiến trình gunicorn đang chạy.
+Khi có thư viện mới trong requirements.txt: ./venv/bin/pip install -r requirements.txt rồi mới restart.
 
 Kiểm tra lại sau khi restart:
 
+pm2 list                    # status "online"
+pm2 logs News --lines 30    # xem log lỗi khi khởi động
+pm2 describe News           # xem script path / exec cwd nếu nghi chạy nhầm
 
-sudo systemctl status newsvn
+Đọc tin bằng Google TTS trên server cần file data/newsai.json (key service account, KHÔNG nằm trong git, phải copy riêng lên server).
 
 =================
 
@@ -48,7 +52,8 @@ Cách nhanh (test):
 
 source venv/bin/activate
 flask --app app run --host=0.0.0.0 --port=5001
-Cách khuyến nghị cho production (chạy nền, tự khởi động lại khi crash/reboot server) — dùng gunicorn + systemd:
+Cách khuyến nghị cho production (chạy nền, tự khởi động lại khi crash/reboot server). Server hiện tại dùng pm2 (xem phần restart ở trên);
+cách dưới đây là phương án gunicorn + systemd khi cài mới trên server không dùng pm2:
 
 
 ./venv/bin/pip install gunicorn

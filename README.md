@@ -32,12 +32,12 @@ Muốn thêm/bớt nguồn: sửa danh sách `FEEDS` trong `fetch_news.py`.
 
 ## Tóm tắt song ngữ Việt - Nhật (Gemini API)
 
-Sau khi lấy tin, `summarizer.py` gửi các bài theo lô 10 bài lên Gemini (`gemini-3.5-flash-lite`, structured outputs) để dịch tiêu đề và viết tóm tắt 2-3 câu bằng **tiếng Việt** (`title_vi` / `summary_vi`) và **tiếng Nhật** (`title_ja` / `summary_ja`).
+Sau khi lấy tin, `summarizer.py` gửi các bài theo lô 10 bài lên Gemini (mặc định `gemini-3.5-flash-lite`, structured outputs) để dịch tiêu đề và viết tóm tắt 2-3 câu bằng **tiếng Việt** (`title_vi` / `summary_vi`) và **tiếng Nhật** (`title_ja` / `summary_ja`).
 
 - Cần `GEMINI_API_KEY`: sao chép `.env.example` thành `.env` rồi điền key (lấy tại https://aistudio.google.com/apikey).
 - Nếu thiếu key, bước tóm tắt **tự bỏ qua** (web hiển thị bản gốc); lần chạy sau có key sẽ tóm tắt bù các bài còn thiếu.
 - Mỗi lần chạy xử lý tối đa **40 bài mới nhất** chưa đủ hai ngôn ngữ (`MAX_PER_RUN` trong `summarizer.py`). Bài cũ được bù dần qua các lần chạy; bài đã có bản Việt thì **giữ nguyên**, chỉ bổ sung bản Nhật.
-- Khi Gemini báo lỗi tạm thời (429/500/503), script tự thử lại sau 5s, 20s, 60s.
+- Khi Gemini báo lỗi tạm thời (429/500/503), script thử lại model hiện tại sau 5s, 20s; nếu vẫn lỗi thì **tự chuyển sang model dự phòng** (mặc định `gemini-3.5-flash`) và dùng nó cho phần còn lại của lần chạy. Đổi model bằng `GEMINI_MODEL` và `GEMINI_FALLBACK_MODELS` (cách nhau bằng dấu phẩy) trong `.env`, không cần sửa code. Model dự phòng thường đắt hơn bản `flash-lite`.
 - Chạy riêng bước tóm tắt: `./venv/bin/python summarizer.py`
 
 ## Đọc tin bằng giọng nói (Google Cloud TTS)

@@ -167,7 +167,77 @@ header h1 a { color: var(--text); text-decoration: none; }
   margin-top: 10px;
 }
 
+/* Dropdown chọn ngày cho mobile: ẩn trên desktop (đã có sidebar) */
+.mobile-date-picker { display: none; }
+
+.mobile-date-picker label {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.mobile-date-picker select {
+  width: 100%;
+  padding: 10px 12px;
+  font-size: 0.95rem;
+  color: var(--text);
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%232563eb' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+}
+
+.mobile-date-picker select:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
 @media (max-width: 720px) {
   .layout { grid-template-columns: 1fr; }
-  .sidebar { order: 2; }
+  /* Trên mobile ẩn sidebar dài, thay bằng dropdown chọn ngày gọn gàng */
+  .sidebar { display: none; }
+  .mobile-date-picker { display: block; margin-bottom: 16px; }
 }
+
+/* Nút xoá bài */
+.card-footer { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.card-footer .ref-link { margin: 0; }
+.card-footer form, .day-header form { margin: 0; }
+.delete-btn {
+  padding: 5px 12px;
+  font-size: 0.8rem;
+  color: #dc2626;
+  background: transparent;
+  border: 1px solid #fca5a5;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.delete-btn:hover { background: #fee2e2; }
+
+/* Nút đọc tin */
+.tts-btn {
+  padding: 5px 12px;
+  font-size: 0.8rem;
+  color: var(--accent);
+  background: transparent;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.tts-btn:hover, .tts-btn.playing { background: #dbeafe; }
+.card.reading { outline: 2px solid var(--accent); }
+.card-footer .tts-one { margin-left: auto; }
+.day-header { flex-wrap: wrap; gap: 8px; }
+
+/* Hai cột Việt | Nhật trong mỗi bài */
+.langs { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 8px 0; }
+.lang-col { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.lang-col.reading { border-color: var(--accent); background: #eff6ff; }
+.lang-col .tts-btn { margin-top: 8px; }
+.lang-tag { display: inline-block; font-size: 0.75rem; color: var(--muted); margin-bottom: 4px; }
+@media (max-width: 720px) { .langs { grid-template-columns: 1fr; } }

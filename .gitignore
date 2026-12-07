@@ -5,3 +5,7 @@ __pycache__/
 *.pyc
 data/*.db
 data/*.log
+data/newsai.json
+data/*.json
+data/tts/
+data/*.bak*

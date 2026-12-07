@@ -5,9 +5,11 @@ Chạy:  python3 app.py  rồi mở http://127.0.0.1:5000
 """
 from datetime import date, datetime
 
-from flask import Flask, abort, render_template
+from flask import (Flask, abort, jsonify, redirect, render_template, request,
+                   send_file)
 
 import database
+import tts
 
 app = Flask(__name__)
 database.init_db()
@@ -49,6 +51,48 @@ def show_date(day):
         sources=sources,
         is_today=(day == date.today().isoformat()),
     )
+
+
+@app.route("/delete/article/<int:article_id>", methods=["POST"])
+def delete_article(article_id):
+    """Xoá một bài, rồi quay lại trang ngày đang xem."""
+    database.delete_article(article_id)
+    tts.delete_cached(article_id)
+    return redirect(_safe_back())
+
+
+@app.route("/delete/date/<day>", methods=["POST"])
+def delete_day(day):
+    """Xoá toàn bộ bài của một ngày."""
+    try:
+        datetime.strptime(day, "%Y-%m-%d")
+    except ValueError:
+        abort(404)
+    for aid in database.article_ids_by_date(day):
+        tts.delete_cached(aid)
+    database.delete_day(day)
+    return redirect("/")
+
+
+@app.route("/tts/<int:article_id>/<lang>.mp3")
+def tts_audio(article_id, lang):
+    """Âm thanh đọc bài theo ngôn ngữ vi/ja (Google Cloud TTS, có cache)."""
+    if lang not in tts.LANGS:
+        abort(404)
+    article = database.get_article(article_id)
+    if not article:
+        abort(404)
+    try:
+        return send_file(tts.get_audio(article, lang), mimetype="audio/mpeg")
+    except tts.TTSError as e:
+        app.logger.error("TTS lỗi: %s", e)
+        return jsonify(error=str(e)), 502
+
+
+def _safe_back():
+    """Chỉ cho phép redirect về đường dẫn nội bộ."""
+    nxt = request.form.get("next", "/")
+    return nxt if nxt.startswith("/") and not nxt.startswith("//") else "/"
 
 
 if __name__ == "__main__":

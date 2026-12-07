@@ -1,29 +1,31 @@
-"""Dịch và tóm tắt bài viết sang tiếng Việt bằng Gemini API.
+"""Dịch và tóm tắt bài viết sang tiếng Việt VÀ tiếng Nhật bằng Gemini API.
 
 Cần biến môi trường GEMINI_API_KEY. Nếu thiếu, bước tóm tắt được bỏ qua
 và web hiển thị nội dung gốc; lần chạy sau có key sẽ tóm tắt bù.
 """
 import json
 import os
+import time
 
 from dotenv import load_dotenv
 from google import genai
 from google.genai import errors, types
 from pydantic import BaseModel
 
-from database import get_conn
+from database import get_conn, init_db
 
 load_dotenv()
 
-MODEL = "gemini-3.1-flash-lite"
+MODEL = "gemini-3.5-flash-lite"
 BATCH_SIZE = 10
 MAX_PER_RUN = 40
 
 SYSTEM_PROMPT = (
-    "Bạn là biên tập viên tin công nghệ. Với mỗi bài báo (tiếng Anh hoặc tiếng Nhật) "
-    "được cung cấp, hãy dịch tiêu đề sang tiếng Việt tự nhiên và viết tóm tắt nội dung "
-    "bằng tiếng Việt trong 2-3 câu, dễ hiểu với độc giả phổ thông. "
-    "Giữ nguyên tên riêng, tên sản phẩm, tên công ty."
+    "Bạn là biên tập viên tin công nghệ song ngữ Việt - Nhật. Với mỗi bài báo "
+    "(tiếng Anh hoặc tiếng Nhật) được cung cấp, hãy tạo HAI bản: "
+    "(1) tiêu đề tiếng Việt tự nhiên + tóm tắt tiếng Việt 2-3 câu, dễ hiểu với độc giả phổ thông; "
+    "(2) タイトルと要約を自然な日本語で（要約は2〜3文）。"
+    "Hai bản tóm tắt phải cùng nội dung. Giữ nguyên tên riêng, tên sản phẩm, tên công ty."
 )
 
 
@@ -31,6 +33,8 @@ class ArticleSummary(BaseModel):
     id: int
     title_vi: str
     summary_vi: str
+    title_ja: str
+    summary_ja: str
 
 
 class SummaryBatch(BaseModel):
@@ -39,13 +43,27 @@ class SummaryBatch(BaseModel):
 
 def pending_articles(conn, limit=MAX_PER_RUN):
     return conn.execute(
-        """SELECT id, title, summary, source FROM articles WHERE summary_vi IS NULL
+        """SELECT id, title, summary, source FROM articles WHERE summary_vi IS NULL OR summary_ja IS NULL
            ORDER BY published_at DESC, id DESC LIMIT ?""",
         (limit,),
     ).fetchall()
 
 
+RETRY_DELAYS = (5, 20, 60)  # giây; thử lại khi Gemini quá tải (503) hoặc bị giới hạn (429)
+
+
 def summarize_batch(client, rows):
+    for delay in (*RETRY_DELAYS, None):
+        try:
+            return _summarize_batch(client, rows)
+        except errors.APIError as e:
+            if delay is None or e.code not in (429, 500, 503):
+                raise
+            print(f"  [thử lại sau {delay}s] Gemini {e.code}")
+            time.sleep(delay)
+
+
+def _summarize_batch(client, rows):
     payload = [
         {"id": r["id"], "source": r["source"], "title": r["title"], "summary": r["summary"] or ""}
         for r in rows
@@ -53,7 +71,7 @@ def summarize_batch(client, rows):
     response = client.models.generate_content(
         model=MODEL,
         contents=(
-            "Dịch tiêu đề và tóm tắt các bài báo sau sang tiếng Việt. "
+            "Dịch tiêu đề và tóm tắt các bài báo sau sang tiếng Việt và tiếng Nhật. "
             "Trả về đúng id của từng bài:\n\n"
             + json.dumps(payload, ensure_ascii=False, indent=2)
         ),
@@ -67,6 +85,7 @@ def summarize_batch(client, rows):
 
 
 def summarize_pending():
+    init_db()
     api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:
         print("[BỎ QUA] Chưa đặt GEMINI_API_KEY — không tóm tắt tiếng Việt.")
@@ -92,9 +111,13 @@ def summarize_pending():
             for item in results:
                 if item.id not in valid_ids:
                     continue
+                # COALESCE: bài đã có bản tiếng Việt thì giữ nguyên, chỉ bổ sung tiếng Nhật
                 conn.execute(
-                    "UPDATE articles SET title_vi = ?, summary_vi = ? WHERE id = ?",
-                    (item.title_vi, item.summary_vi, item.id),
+                    """UPDATE articles SET
+                         title_vi = COALESCE(title_vi, ?), summary_vi = COALESCE(summary_vi, ?),
+                         title_ja = ?, summary_ja = ?
+                       WHERE id = ?""",
+                    (item.title_vi, item.summary_vi, item.title_ja, item.summary_ja, item.id),
                 )
                 done += 1
             conn.commit()

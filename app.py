@@ -1,17 +1,29 @@
 #!/usr/bin/env python3
 """Web app hiển thị tin công nghệ hàng ngày.
 
-Chạy:  python3 app.py  rồi mở http://127.0.0.1:5000
+Chạy:  python3 app.py  rồi mở http://127.0.0.1:5001
 """
-from datetime import date, datetime
+import os
+from datetime import date, datetime, timedelta
 
+from dotenv import load_dotenv
 from flask import (Flask, abort, jsonify, redirect, render_template, request,
                    send_file)
 
 import database
 import tts
 
+load_dotenv()
+
 app = Flask(__name__)
+
+# Các mốc "xoá bài cũ hơn N ngày" cho phép chọn
+OLDER_OPTIONS = (30, 60, 90)
+
+
+def _cutoff(days):
+    """Ngày mốc: bài có fetched_date < mốc này là cũ hơn `days` ngày."""
+    return (date.today() - timedelta(days=days)).isoformat()
 database.init_db()
 
 
@@ -43,6 +55,7 @@ def show_date(day):
     articles = database.articles_by_date(day)
     dates = database.all_dates()
     sources = sorted({a["source"] for a in articles})
+    older_counts = {d: database.count_older_than(_cutoff(d)) for d in OLDER_OPTIONS}
     return render_template(
         "index.html",
         articles=articles,
@@ -50,6 +63,9 @@ def show_date(day):
         dates=dates,
         sources=sources,
         is_today=(day == date.today().isoformat()),
+        months=database.all_months(),
+        older_options=OLDER_OPTIONS,
+        older_counts=older_counts,
     )
 
 
@@ -71,6 +87,35 @@ def delete_day(day):
     for aid in database.article_ids_by_date(day):
         tts.delete_cached(aid)
     database.delete_day(day)
+    return redirect("/")
+
+
+@app.route("/delete/month/<month>", methods=["POST"])
+def delete_month(month):
+    """Xoá toàn bộ bài của một tháng (YYYY-MM)."""
+    try:
+        datetime.strptime(month, "%Y-%m")
+    except ValueError:
+        abort(404)
+    for aid in database.article_ids_by_month(month):
+        tts.delete_cached(aid)
+    database.delete_month(month)
+    return redirect("/")
+
+
+@app.route("/delete/older", methods=["POST"])
+def delete_older():
+    """Xoá các bài cũ hơn N ngày (N chỉ nhận các giá trị trong OLDER_OPTIONS)."""
+    try:
+        days = int(request.form.get("days", ""))
+    except ValueError:
+        abort(400)
+    if days not in OLDER_OPTIONS:
+        abort(400)
+    cutoff = _cutoff(days)
+    for aid in database.article_ids_older_than(cutoff):
+        tts.delete_cached(aid)
+    database.delete_older_than(cutoff)
     return redirect("/")
 
 
@@ -96,5 +141,14 @@ def _safe_back():
 
 
 if __name__ == "__main__":
-    # Cổng 5000 bị AirPlay Receiver của macOS chiếm sẵn -> dùng 5001
-    app.run(debug=True, port=5001)
+    # Local (mặc định): chỉ nghe ở 127.0.0.1, bật debug.
+    # Server: đặt HOST=0.0.0.0 trong .env để truy cập được từ bên ngoài.
+    # Cổng 5000 bị AirPlay Receiver của macOS chiếm sẵn -> mặc định dùng 5001.
+    host = os.environ.get("HOST", "127.0.0.1")
+    port = int(os.environ.get("PORT", "5001"))
+    # Debug mặc định chỉ bật khi chạy local. Khi mở ra ngoài (HOST khác loopback)
+    # debug tắt, vì debugger của Werkzeug cho phép chạy code từ xa; muốn bật thì
+    # đặt FLASK_DEBUG=1 một cách có chủ ý.
+    local_only = host in ("127.0.0.1", "localhost", "::1")
+    debug = os.environ.get("FLASK_DEBUG", "1" if local_only else "0").lower() in ("1", "true", "yes")
+    app.run(host=host, port=port, debug=debug)

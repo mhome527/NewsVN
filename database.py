@@ -97,3 +97,48 @@ def article_ids_by_date(date_str):
     with get_conn() as conn:
         return [r["id"] for r in conn.execute(
             "SELECT id FROM articles WHERE fetched_date = ?", (date_str,))]
+
+
+def all_months():
+    """Danh sách các tháng có tin (YYYY-MM), mới nhất trước, kèm số bài."""
+    with get_conn() as conn:
+        return conn.execute(
+            """SELECT substr(fetched_date, 1, 7) AS month, COUNT(*) AS count
+               FROM articles GROUP BY month ORDER BY month DESC"""
+        ).fetchall()
+
+
+def article_ids_by_month(month):
+    with get_conn() as conn:
+        return [r["id"] for r in conn.execute(
+            "SELECT id FROM articles WHERE substr(fetched_date, 1, 7) = ?", (month,))]
+
+
+def delete_month(month):
+    """Xoá toàn bộ bài của một tháng (YYYY-MM). Trả về số bài đã xoá."""
+    with get_conn() as conn:
+        return conn.execute(
+            "DELETE FROM articles WHERE substr(fetched_date, 1, 7) = ?", (month,)
+        ).rowcount
+
+
+def article_ids_older_than(cutoff):
+    """id các bài có ngày lấy tin TRƯỚC cutoff (YYYY-MM-DD)."""
+    with get_conn() as conn:
+        return [r["id"] for r in conn.execute(
+            "SELECT id FROM articles WHERE fetched_date < ?", (cutoff,))]
+
+
+def count_older_than(cutoff):
+    with get_conn() as conn:
+        return conn.execute(
+            "SELECT COUNT(*) FROM articles WHERE fetched_date < ?", (cutoff,)
+        ).fetchone()[0]
+
+
+def delete_older_than(cutoff):
+    """Xoá các bài có ngày lấy tin trước cutoff. Trả về số bài đã xoá."""
+    with get_conn() as conn:
+        return conn.execute(
+            "DELETE FROM articles WHERE fetched_date < ?", (cutoff,)
+        ).rowcount

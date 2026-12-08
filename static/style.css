@@ -241,3 +241,11 @@ header h1 a { color: var(--text); text-decoration: none; }
 .lang-col .tts-btn { margin-top: 8px; }
 .lang-tag { display: inline-block; font-size: 0.75rem; color: var(--muted); margin-bottom: 4px; }
 @media (max-width: 720px) { .langs { grid-template-columns: 1fr; } }
+
+/* Dọn dẹp tin cũ */
+.cleanup { margin-bottom: 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--card-bg); }
+.cleanup summary { padding: 10px 14px; cursor: pointer; font-size: 0.9rem; color: var(--muted); }
+.cleanup-body { padding: 4px 14px 14px; display: flex; flex-direction: column; gap: 10px; }
+.cleanup-body form { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0; }
+.cleanup-body label { font-size: 0.85rem; color: var(--muted); min-width: 110px; }
+.cleanup-body select { padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--card-bg); color: var(--text); }

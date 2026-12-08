@@ -46,6 +46,34 @@
       </div>
       {% endif %}
 
+      {% if months %}
+      <details class="cleanup">
+        <summary>🧹 Dọn dẹp tin cũ</summary>
+        <div class="cleanup-body">
+          <form method="post" id="month-form">
+            <label for="month-select">Xoá cả tháng</label>
+            <select id="month-select">
+              {% for m in months %}
+              <option value="{{ m.month }}" data-count="{{ m.count }}">
+                {{ m.month[5:] }}/{{ m.month[:4] }} ({{ m.count }} bài)
+              </option>
+              {% endfor %}
+            </select>
+            <button type="submit" class="delete-btn">🗑 Xoá tháng</button>
+          </form>
+          <form method="post" action="/delete/older" id="older-form">
+            <label for="older-select">Xoá bài cũ hơn</label>
+            <select id="older-select" name="days">
+              {% for d in older_options %}
+              <option value="{{ d }}" data-count="{{ older_counts[d] }}">{{ d }} ngày ({{ older_counts[d] }} bài)</option>
+              {% endfor %}
+            </select>
+            <button type="submit" class="delete-btn">🗑 Xoá</button>
+          </form>
+        </div>
+      </details>
+      {% endif %}
+
       {% if day %}
       <div class="day-header">
         <h2>Tin ngày {{ day | vn_date }}{% if is_today %} <span class="badge">Hôm nay</span>{% endif %}</h2>
@@ -135,6 +163,26 @@
         });
       });
     });
+
+    // ---- Dọn dẹp tin cũ: xác nhận kèm số bài sắp xoá ----
+    (function () {
+      const mf = document.getElementById('month-form');
+      const of = document.getElementById('older-form');
+      if (mf) mf.addEventListener('submit', e => {
+        const sel = document.getElementById('month-select');
+        const opt = sel.options[sel.selectedIndex];
+        if (!confirm('Xoá toàn bộ ' + opt.dataset.count + ' bài của tháng ' + opt.text.trim().split(' ')[0] + '? Không thể hoàn tác.')) {
+          e.preventDefault(); return;
+        }
+        mf.action = '/delete/month/' + sel.value;
+      });
+      if (of) of.addEventListener('submit', e => {
+        const sel = document.getElementById('older-select');
+        const opt = sel.options[sel.selectedIndex];
+        if (opt.dataset.count === '0') { alert('Không có bài nào cũ hơn ' + sel.value + ' ngày.'); e.preventDefault(); return; }
+        if (!confirm('Xoá ' + opt.dataset.count + ' bài cũ hơn ' + sel.value + ' ngày? Không thể hoàn tác.')) e.preventDefault();
+      });
+    })();
 
     // ---- Đọc tin: âm thanh Google Cloud TTS (server), dự phòng giọng trình duyệt ----
     (function () {

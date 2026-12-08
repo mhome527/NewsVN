@@ -3,7 +3,7 @@
 
 Chạy:  python3 app.py  rồi mở http://127.0.0.1:5000
 """
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from flask import (Flask, abort, jsonify, redirect, render_template, request,
                    send_file)
@@ -12,6 +12,14 @@ import database
 import tts
 
 app = Flask(__name__)
+
+# Các mốc "xoá bài cũ hơn N ngày" cho phép chọn
+OLDER_OPTIONS = (30, 60, 90)
+
+
+def _cutoff(days):
+    """Ngày mốc: bài có fetched_date < mốc này là cũ hơn `days` ngày."""
+    return (date.today() - timedelta(days=days)).isoformat()
 database.init_db()
 
 
@@ -43,6 +51,7 @@ def show_date(day):
     articles = database.articles_by_date(day)
     dates = database.all_dates()
     sources = sorted({a["source"] for a in articles})
+    older_counts = {d: database.count_older_than(_cutoff(d)) for d in OLDER_OPTIONS}
     return render_template(
         "index.html",
         articles=articles,
@@ -50,6 +59,9 @@ def show_date(day):
         dates=dates,
         sources=sources,
         is_today=(day == date.today().isoformat()),
+        months=database.all_months(),
+        older_options=OLDER_OPTIONS,
+        older_counts=older_counts,
     )
 
 
@@ -71,6 +83,35 @@ def delete_day(day):
     for aid in database.article_ids_by_date(day):
         tts.delete_cached(aid)
     database.delete_day(day)
+    return redirect("/")
+
+
+@app.route("/delete/month/<month>", methods=["POST"])
+def delete_month(month):
+    """Xoá toàn bộ bài của một tháng (YYYY-MM)."""
+    try:
+        datetime.strptime(month, "%Y-%m")
+    except ValueError:
+        abort(404)
+    for aid in database.article_ids_by_month(month):
+        tts.delete_cached(aid)
+    database.delete_month(month)
+    return redirect("/")
+
+
+@app.route("/delete/older", methods=["POST"])
+def delete_older():
+    """Xoá các bài cũ hơn N ngày (N chỉ nhận các giá trị trong OLDER_OPTIONS)."""
+    try:
+        days = int(request.form.get("days", ""))
+    except ValueError:
+        abort(400)
+    if days not in OLDER_OPTIONS:
+        abort(400)
+    cutoff = _cutoff(days)
+    for aid in database.article_ids_older_than(cutoff):
+        tts.delete_cached(aid)
+    database.delete_older_than(cutoff)
     return redirect("/")
 
 

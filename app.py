@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
 """Web app hiển thị tin công nghệ hàng ngày.
 
-Chạy:  python3 app.py  rồi mở http://127.0.0.1:5000
+Chạy:  python3 app.py  rồi mở http://127.0.0.1:5001
 """
+import os
 from datetime import date, datetime, timedelta
 
+from dotenv import load_dotenv
 from flask import (Flask, abort, jsonify, redirect, render_template, request,
                    send_file)
 
 import database
 import tts
+
+load_dotenv()
 
 app = Flask(__name__)
 
@@ -137,5 +141,14 @@ def _safe_back():
 
 
 if __name__ == "__main__":
-    # Cổng 5000 bị AirPlay Receiver của macOS chiếm sẵn -> dùng 5001
-    app.run(debug=True, port=5001)
+    # Local (mặc định): chỉ nghe ở 127.0.0.1, bật debug.
+    # Server: đặt HOST=0.0.0.0 trong .env để truy cập được từ bên ngoài.
+    # Cổng 5000 bị AirPlay Receiver của macOS chiếm sẵn -> mặc định dùng 5001.
+    host = os.environ.get("HOST", "127.0.0.1")
+    port = int(os.environ.get("PORT", "5001"))
+    # Debug mặc định chỉ bật khi chạy local. Khi mở ra ngoài (HOST khác loopback)
+    # debug tắt, vì debugger của Werkzeug cho phép chạy code từ xa; muốn bật thì
+    # đặt FLASK_DEBUG=1 một cách có chủ ý.
+    local_only = host in ("127.0.0.1", "localhost", "::1")
+    debug = os.environ.get("FLASK_DEBUG", "1" if local_only else "0").lower() in ("1", "true", "yes")
+    app.run(host=host, port=port, debug=debug)
